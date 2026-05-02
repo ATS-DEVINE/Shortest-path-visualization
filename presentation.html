@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>City Route Pathfinder</title>
+  <style>
+    :root{
+      --bg1:#0f1020; --bg2:#191b2e; --grad1:#6a5acd; --grad2:#00d4ff; --accent:#ffb84d; --ok:#5cff8d; --warn:#ff6a88; --card:#111325; --text:#e6e6f0; --muted:#9aa0b4;
+    }
+    
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; color:var(--text); font:500 16px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background: radial-gradient(1200px 800px at 20% -10%, rgba(106,90,205,.35) 0%, transparent 60%),
+                  radial-gradient(900px 700px at 120% 20%, rgba(0,212,255,.25) 0%, transparent 60%),
+                  linear-gradient(180deg, var(--bg1), var(--bg2));
+      overflow-x:hidden;
+    }
+    .wrapper{max-width:1200px; margin:0 auto; padding:28px;}
+
+    /* 3D header */
+    .hero{
+      display:grid; gap:18px; align-items:center; grid-template-columns:1fr auto; margin-bottom:18px;
+    }
+    .title{
+      perspective:1000px;
+    }
+    .title h1{
+      margin:0; font-weight:900; letter-spacing:0.5px; font-size: clamp(30px, 5vw, 56px);
+      background: linear-gradient(90deg, var(--grad1), var(--grad2));
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+      transform-style:preserve-3d; display:block; text-align:center;
+      text-shadow: 0 12px 36px rgba(0,212,255,.22);
+      transform: rotateX(6deg) rotateY(-4deg);
+      margin-bottom: 8px;
+    }
+    .subtitle{color:var(--muted); margin-top:6px}
+
+    /* Controls */
+    .panel{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:16px; padding:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 8px 24px rgba(0,0,0,.35);
+      backdrop-filter: blur(10px);
+    }
+    select,button{
+      appearance:none; border:none; outline:none; border-radius:12px; padding:10px 14px; font-weight:600; color:#0e1220;
+      background: linear-gradient(180deg, #ffffff, #dfe7ff);
+      box-shadow: 0 4px 0 #a9b6ff, 0 8px 20px rgba(0,0,0,.3);
+      transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+      cursor:pointer;
+    }
+    select{padding-right:34px}
+    button:hover, select:hover{transform: translateY(-2px)}
+    button:active{transform: translateY(1px); box-shadow: 0 2px 0 #98a8ff, 0 4px 10px rgba(0,0,0,.35)}
+    .btn-grad{
+      color:#0c0f1a; background: linear-gradient(135deg, var(--accent), #ffe7b3 60%);
+      box-shadow: 0 4px 0 #e2a74a, 0 8px 20px rgba(255,184,77,.35);
+    }
+
+    /* Layout */
+    .grid{display:grid; grid-template-columns:1.3fr .9fr; gap:16px; align-items:start;}
+    @media (max-width: 980px){ .grid{grid-template-columns:1fr;}}
+
+    /* Canvas card with depth */
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:16px; overflow:hidden; position:relative;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 12px 28px rgba(0,0,0,.45);
+    }
+    .canvas-wrap{position:relative; padding:14px}
+    canvas{display:block; width:100%; height:auto; border-radius:12px; background: radial-gradient(120% 120% at 10% 10%, #0e1125 0%, #0b0e1f 70%);
+      box-shadow: inset 0 0 60px rgba(0,0,0,.3), 0 40px 80px rgba(0,0,0,.35);
+    }
+    /* Subtle glossy overlay */
+    .gloss:before{
+      content:""; position:absolute; inset:0; pointer-events:none;
+      background: radial-gradient(60% 60% at 20% -10%, rgba(255,255,255,.08), transparent 60%),
+                  linear-gradient(180deg, transparent 70%, rgba(255,255,255,.04));
+      mix-blend-mode: screen;
+    }
+
+    /* Stats cards */
+    .stats{
+      display:grid; gap:12px; padding:14px;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .stat-card{
+      background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px; padding:18px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px;
+      box-shadow: 0 12px 28px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.04);
+      transform: perspective(800px) translateZ(0); transition: transform .2s ease, box-shadow .2s ease;
+      min-height: 110px;
+    }
+    .stat-card:hover{ transform: perspective(800px) rotateX(3deg) rotateY(-5deg) translateY(-2px);
+      box-shadow: 0 20px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+    }
+    .stat-title{font-weight:900; letter-spacing:.3px; font-size: 18px; margin-bottom:6px}
+    .kpi{display:grid; grid-template-columns: auto 1fr; column-gap:12px; row-gap:6px; align-items:center; color:var(--muted)}
+    .pill{font-weight:700; color:#0e1220; background:linear-gradient(180deg,#fff,#e9f0ff); border-radius:999px; padding:6px 10px; box-shadow: 0 3px 0 #a6b3ff}
+    .ok{background:linear-gradient(180deg, #baffcd, #7bf5a1); box-shadow: 0 3px 0 #48d972}
+    .warn{background:linear-gradient(180deg, #ffc7d2, #ff9ab0); box-shadow: 0 3px 0 #ff6a88}
+
+    /* Footer */
+    .footer{opacity:.8; text-align:center; margin-top:16px; color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="hero">
+      <div class="title">
+        <h1>City Route Pathfinder – 3D Showcase</h1>
+        <div class="subtitle">Find shortest routes between cities with Dijkstra, A*, and Bidirectional Dijkstra. Supports weighted and directed graphs.</div>
+      </div>
+      <div class="panel">
+        <select id="algorithm" title="Algorithm">
+          <option value="dijkstra">Dijkstra</option>
+          <option value="astar">A*</option>
+          <option value="bidirectional">Bidirectional Dijkstra</option>
+        </select>
+        <select id="startCity" title="Start City"></select>
+        <select id="endCity" title="End City"></select>
+        <select id="preset" title="Graph Preset">
+          <option value="sample">Sample (5 Cities)</option>
+          <option value="randomWeighted">Random Weighted</option>
+        </select>
+        <select id="theme" title="Theme">
+          <option value="neon">Neon (Default)</option>
+          <option value="sunset">Sunset</option>
+          <option value="forest">Forest</option>
+          <option value="light">Light</option>
+        </select>
+        <label style="display:flex; align-items:center; gap:6px; color:var(--text);">
+          <input type="checkbox" id="directedToggle" /> Directed
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; color:var(--text);">
+          <input type="checkbox" id="showWeights" checked /> Show weights
+        </label>
+        <button id="runOne" class="btn-grad">Run Selected</button>
+        <button id="runAll">Run Benchmarks</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card gloss">
+        <div class="canvas-wrap">
+          <canvas id="canvas" width="900" height="620"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="stats" id="stats">
+          <div class="stat-card">
+            <div>
+              <div class="stat-title">Summary</div>
+              <div class="kpi">Choose cities and run an algorithm to see results.</div>
+            </div>
+            <div class="pill">Idle</div>
+          </div>
+          <div class="stat-card">
+            <div>
+              <div class="stat-title">Edit Graph</div>
+              <div class="kpi" style="gap:8px; flex-wrap:wrap">
+                <button id="addCity">Add City</button>
+                <span class="pill">Random position</span>
+                <input id="addNCities" type="number" min="1" max="50" value="5" style="width:90px" />
+                <button id="addCityN">Add N Cities</button>
+                <button id="randomizeWeights">Randomize Weights</button>
+                <span class="pill">1–9</span>
+              </div>
+            </div>
+            <div class="pill">Weights</div>
+          </div>
+          <div class="stat-card">
+            <div>
+              <div class="stat-title">Add Route (Edge)</div>
+              <div class="kpi" style="gap:8px; flex-wrap:wrap">
+                <select id="routeFrom"></select>
+                <select id="routeTo"></select>
+                <input id="routeWeight" type="number" min="1" max="999" value="1" placeholder="Weight" style="width:90px" />
+                <button id="addRoute">Add</button>
+                <button id="insertWeight">Insert Weight</button>
+                <button id="setWeight">Set Weight</button>
+              </div>
+            </div>
+            <div class="pill">Routes</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">Tip: Toggle Directed for one‑way routes. Use Random Weighted to generate a quick test city map.</div>
+  </div>
+
+  <script>
+    // Graph primitives
+    class Node{ constructor(id,x,y){ this.id=id; this.x=x; this.y=y; this.rx=x; this.ry=y; this.edges=[]; } distance(o){ const dx=this.x-o.x, dy=this.y-o.y; return Math.hypot(dx,dy);} }
+    class Edge{ constructor(to, w){ this.to=to; this.weight=w; } }
+    class Graph{
+      constructor(){ this.nodes=[]; this.minX=Infinity; this.minY=Infinity; this.maxX=-Infinity; this.maxY=-Infinity; this.directed=true; this.showWeights=true; }
+      addNode(x,y){ const id=this.nodes.length; const n=new Node(id,x,y); this.nodes.push(n); this.minX=Math.min(this.minX,x); this.minY=Math.min(this.minY,y); this.maxX=Math.max(this.maxX,x); this.maxY=Math.max(this.maxY,y); return id; }
+      addEdge(a,b,w){ if(a>=0&&b>=0&&a<this.nodes.length&&b<this.nodes.length){ this.nodes[a].edges.push(new Edge(b,w)); if(!this.directed){ this.nodes[b].edges.push(new Edge(a,w)); } } }
+      remap(w,h,m=24){ const xr=(this.maxX-this.minX)||1, yr=(this.maxY-this.minY)||1; for(const n of this.nodes){ n.rx = m + ((n.x-this.minX)/xr)*(w-2*m); n.ry = m + ((n.y-this.minY)/yr)*(h-2*m); }
+      }
+      loadSample(){ this.nodes=[]; this.minX=this.minY=Infinity; this.maxX=this.maxY=-Infinity;
+        // Same sample as nodes.txt / edges.txt (5 cities, unit weights)
+        this.addNode(100,100); //1->id0
+        this.addNode(200,100); //2->id1
+        this.addNode(300,100); //3->id2
+        this.addNode(150,200); //4->id3
+        this.addNode(250,200); //5->id4
+        this.addEdge(0,1,1); this.addEdge(1,2,1); this.addEdge(0,3,1); this.addEdge(1,4,1); this.addEdge(2,4,1); this.addEdge(3,4,1);
+      }
+      loadRandomWeighted(n=8, density=0.3, wmin=1, wmax=9){
+        this.nodes=[]; this.minX=this.minY=Infinity; this.maxX=this.maxY=-Infinity;
+        // Place cities in a circle with jitter
+        const cx=450, cy=300, r=220; for(let i=0;i<n;i++){ const ang=(i/n)*Math.PI*2; const jx=(Math.random()-0.5)*60, jy=(Math.random()-0.5)*60; this.addNode(cx + Math.cos(ang)*r + jx, cy + Math.sin(ang)*r + jy); }
+        for(let i=0;i<n;i++){
+          for(let j=0;j<n;j++){
+            if(i!==j && Math.random()<density){ const w=Math.floor(wmin + Math.random()*(wmax-wmin+1)); this.addEdge(i,j,w); }
+          }
+        }
+      }
+    }
+
+    // Algorithms
+    class BaseAlg{ constructor(name){ this.name=name; this.visited=[]; this.path=[]; this.cost=0; this.time=0; }
+      getStats(){ return {name:this.name, visited:this.visited.length, length:this.path.length, cost:this.cost, time:this.time}; }
+      computeCost(g){ let c=0; for(let i=0;i<this.path.length-1;i++){ const a=this.path[i], b=this.path[i+1]; for(const e of g.nodes[a].edges){ if(e.to===b){ c+=e.weight; break; } } } this.cost=c; }
+    }
+    class Dijkstra extends BaseAlg{ constructor(){ super('Dijkstra'); }
+      run(g,s,t){ const t0=performance.now(); this.visited=[]; this.path=[]; const N=g.nodes.length; const dist=Array(N).fill(Infinity), prev=Array(N).fill(-1), used=Array(N).fill(false); dist[s]=0; while(true){ let md=Infinity, u=-1; for(let i=0;i<N;i++){ if(!used[i] && dist[i]<md){ md=dist[i]; u=i; } } if(u===-1||u===t) break; used[u]=true; this.visited.push(u); for(const e of g.nodes[u].edges){ const nd=dist[u]+e.weight; if(nd<dist[e.to]){ dist[e.to]=nd; prev[e.to]=u; } } } if(dist[t]!==Infinity){ let cur=t; while(cur!==-1){ this.path.unshift(cur); cur=prev[cur]; } } this.computeCost(g); this.time=performance.now()-t0; }
+    }
+    class AStar extends BaseAlg{ constructor(){ super('A*'); }
+      run(g,s,t){ const t0=performance.now(); this.visited=[]; this.path=[]; const N=g.nodes.length; const dist=Array(N).fill(Infinity), prev=Array(N).fill(-1), used=Array(N).fill(false), f=Array(N).fill(Infinity); dist[s]=0; f[s]=g.nodes[s].distance(g.nodes[t]); while(true){ let mf=Infinity,u=-1; for(let i=0;i<N;i++){ if(!used[i] && f[i]<mf){ mf=f[i]; u=i; } } if(u===-1||u===t) break; used[u]=true; this.visited.push(u); for(const e of g.nodes[u].edges){ const nd=dist[u]+e.weight; if(nd<dist[e.to]){ dist[e.to]=nd; prev[e.to]=u; f[e.to]=nd + g.nodes[e.to].distance(g.nodes[t]); } } } if(dist[t]!==Infinity){ let cur=t; while(cur!==-1){ this.path.unshift(cur); cur=prev[cur]; } } this.computeCost(g); this.time=performance.now()-t0; }
+    }
+    class BDDijkstra extends BaseAlg{ constructor(){ super('Bidirectional Dijkstra'); this.fwd=[]; this.bwd=[]; }
+      run(g,s,t){ const t0=performance.now(); this.visited=[]; this.path=[];
+        const N=g.nodes.length; const INF=1e15; const df=Array(N).fill(INF), db=Array(N).fill(INF), pf=Array(N).fill(-1), pb=Array(N).fill(-1), uf=Array(N).fill(false), ub=Array(N).fill(false);
+        df[s]=0; db[t]=0; let meet=-1, best=INF;
+        while(true){ let mf=INF, u=-1; for(let i=0;i<N;i++){ if(!uf[i] && df[i]<mf){ mf=df[i]; u=i; } } if(u===-1) break; uf[u]=true; this.fwd.push(u);
+          if(ub[u]){ const len=df[u]+db[u]; if(len<best){ best=len; meet=u; } }
+          for(const e of g.nodes[u].edges){ const nd=df[u]+e.weight; if(nd<df[e.to]){ df[e.to]=nd; pf[e.to]=u; } }
+          let mb=INF, v=-1; for(let i=0;i<N;i++){ if(!ub[i] && db[i]<mb){ mb=db[i]; v=i; } } if(v===-1) break; ub[v]=true; this.bwd.push(v);
+          // Relax incoming edges: emulate reverse by scanning
+          for(let a=0;a<N;a++){ for(const e of g.nodes[a].edges){ if(e.to===v){ const nd=db[v]+e.weight; if(nd<db[a]){ db[a]=nd; pb[a]=v; } } } }
+          if(meet!==-1 && mf>best && mb>best) break;
+        }
+        this.visited=[...this.fwd,...this.bwd];
+        if(meet!==-1){ const left=[]; let x=meet; while(x!==-1){ left.unshift(x); x=pf[x]; }
+          let y=pb[meet]; const right=[]; while(y!==-1){ right.push(y); y=pb[y]; }
+          this.path=[...left,...right]; }
+        this.computeCost(g); this.time=performance.now()-t0;
+      }
+    }
+
+    // Renderer with glow and depth
+    class Renderer{
+      constructor(canvas){ this.c=canvas; this.ctx=canvas.getContext('2d'); this.r=16; this.colors={ edge:'#6f74a8', node:'#c7cbff', visited:'#6ad0ff', path:'#ffd166', start:'#5cff8d', end:'#ff6a88' } }
+      clear(){ this.ctx.clearRect(0,0,this.c.width,this.c.height); }
+      drawEdge(a,b,w){ const ctx=this.ctx; ctx.save(); ctx.strokeStyle=this.colors.edge; ctx.lineWidth=2; ctx.shadowColor='rgba(0,212,255,.35)'; ctx.shadowBlur=10; ctx.beginPath(); ctx.moveTo(a.rx,a.ry); ctx.lineTo(b.rx,b.ry); ctx.stroke(); ctx.restore();
+        if(window.APP_STATE.graph.showWeights){ const mx=(a.rx+b.rx)/2, my=(a.ry+b.ry)/2; ctx.fillStyle='rgba(14,18,32,.9)'; ctx.beginPath(); ctx.arc(mx,my,11,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#cfd6ff'; ctx.font='11px ui-sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(w,mx,my); }
+      }
+      drawNode(n,color){ const ctx=this.ctx; ctx.save(); ctx.fillStyle=color; ctx.shadowColor=color; ctx.shadowBlur=18; ctx.beginPath(); ctx.arc(n.rx,n.ry,this.r,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#0e1220'; ctx.font='12px ui-sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText('C'+(n.id+1),n.rx,n.ry); ctx.restore(); }
+      render(g,alg,s,e){ this.clear();
+        for(const n of g.nodes){ for(const ed of n.edges){ this.drawEdge(n,g.nodes[ed.to],ed.weight); } }
+        if(alg){ for(const id of alg.visited){ if(id!==s&&id!==e && !alg.path.includes(id)) this.drawNode(g.nodes[id], this.colors.visited); }
+                 for(const id of alg.path){ if(id!==s&&id!==e) this.drawNode(g.nodes[id], this.colors.path); } }
+        for(let i=0;i<g.nodes.length;i++){ if(i!==s && i!==e && (!alg || !alg.visited.includes(i))) this.drawNode(g.nodes[i], this.colors.node); }
+        if(s>=0) this.drawNode(g.nodes[s], this.colors.start); if(e>=0) this.drawNode(g.nodes[e], this.colors.end);
+      }
+    }
+
+    // App
+    const canvas=document.getElementById('canvas');
+    const renderer=new Renderer(canvas);
+    const graph=new Graph(); graph.loadSample(); graph.remap(canvas.width, canvas.height);
+    let start=0, end=4, current=null;
+    const ui={
+      alg: document.getElementById('algorithm'),
+      start: document.getElementById('startCity'),
+      end: document.getElementById('endCity'),
+      preset: document.getElementById('preset'),
+      theme: document.getElementById('theme'),
+      directed: document.getElementById('directedToggle'),
+      showWeights: document.getElementById('showWeights'),
+      runOne: document.getElementById('runOne'),
+      runAll: document.getElementById('runAll'),
+      reset: document.getElementById('reset'),
+      addCity: document.getElementById('addCity'),
+      addCityN: document.getElementById('addCityN'),
+      addNCities: document.getElementById('addNCities'),
+      randomizeWeights: document.getElementById('randomizeWeights'),
+      routeFrom: document.getElementById('routeFrom'),
+      routeTo: document.getElementById('routeTo'),
+      routeWeight: document.getElementById('routeWeight'),
+      addRoute: document.getElementById('addRoute'),
+      insertWeight: document.getElementById('insertWeight'),
+      setWeight: document.getElementById('setWeight')
+    };
+    window.APP_STATE={ graph };
+
+    function statCard(title, s, accentCls){
+      return `<div class="stat-card">\n        <div>\n          <div class="stat-title">${title}</div>\n          <div class="kpi">\n            <span>Cities Visited:</span> <span class="pill">${s.visited}</span>\n            <span>Route Len:</span> <span class="pill">${s.length}</span>\n            <span>Cost:</span> <span class="pill ${s.cost>0?'ok':''}">${s.cost}</span>\n            <span>Time:</span> <span class="pill">${s.time.toFixed(2)} ms</span>\n          </div>\n        </div>\n        <div class="pill ${accentCls}">${title.split(' ')[0]}</div>\n      </div>`;
+    }
+
+    function run(type){
+      switch(type){ case 'dijkstra': current=new Dijkstra(); break; case 'astar': current=new AStar(); break; case 'bidirectional': current=new BDDijkstra(); break; }
+      current.run(graph, start, end); renderer.render(graph, current, start, end);
+      const s=current.getStats();
+      document.getElementById('stats').innerHTML = statCard(s.name, s, '');
+    }
+
+    function runAll(){
+      const d=new Dijkstra(); d.run(graph,start,end);
+      const a=new AStar(); a.run(graph,start,end);
+      const b=new BDDijkstra(); b.run(graph,start,end);
+      renderer.render(graph, current||b, start, end);
+      const sd=d.getStats(), sa=a.getStats(), sb=b.getStats();
+      document.getElementById('stats').innerHTML = [
+        statCard(sd.name, sd, ''),
+        statCard(sa.name, sa, ''),
+        statCard(sb.name, sb, '')
+      ].join('');
+    }
+
+    function reset(){ current=null; renderer.render(graph, null, start, end); document.getElementById('stats').innerHTML = `
+      <div class="stat-card"> <div> <div class="stat-title">Summary</div> <div class="kpi">Run an algorithm to see results.</div> </div> <div class="pill">Idle</div> </div>`; }
+
+    function syncCitySelects(){
+      const opts = graph.nodes.map((_,i)=>`<option value="${i}">City ${i+1}</option>`).join('');
+      ui.start.innerHTML = opts; ui.end.innerHTML = opts; ui.routeFrom.innerHTML = opts; ui.routeTo.innerHTML = opts;
+      if(start>=graph.nodes.length) start=0; if(end>=graph.nodes.length) end=Math.max(0, graph.nodes.length-1);
+      ui.start.value = String(start);
+      ui.end.value = String(end);
+    }
+
+    function applyPreset(){
+      const p=ui.preset.value;
+      if(p==='sample'){ graph.loadSample(); }
+      else if(p==='randomWeighted'){ graph.loadRandomWeighted(10, 0.28, 1, 9); }
+      graph.remap(canvas.width, canvas.height);
+      start=0; end=Math.max(0, graph.nodes.length-1);
+      syncCitySelects(); reset();
+    }
+
+    function randomizeWeights(){
+      for(const n of graph.nodes){ for(const e of n.edges){ e.weight = 1 + Math.floor(Math.random()*9); } }
+      renderer.render(graph, current, start, end);
+    }
+
+    function addCity(){
+      const x = 60 + Math.random()*(canvas.width-120);
+      const y = 60 + Math.random()*(canvas.height-120);
+      graph.addNode(x,y); graph.remap(canvas.width, canvas.height); syncCitySelects(); renderer.render(graph, current, start, end);
+    }
+
+    function addManyCities(){
+      let n = parseInt(ui.addNCities.value,10); if(!Number.isFinite(n) || n<1) n=1; n=Math.min(50,n);
+      for(let i=0;i<n;i++){ addCity(); }
+    }
+
+    function addRoute(){ const a=Number(ui.routeFrom.value), b=Number(ui.routeTo.value), w=Number(ui.routeWeight.value)||1; if(a!==b){ graph.addEdge(a,b,w); renderer.render(graph, current, start, end);} }
+
+    function setWeight(){
+      const a = Number(ui.routeFrom.value);
+      const b = Number(ui.routeTo.value);
+      const val = Math.max(1, Math.min(999, parseInt(ui.routeWeight.value, 10) || 1));
+      ui.routeWeight.value = String(val);
+      if (a === b || isNaN(a) || isNaN(b)) return;
+
+      let updated = false;
+      for (const e of graph.nodes[a].edges) {
+        if (e.to === b) {
+          e.weight = val;
+          updated = true;
+          break;
+        }
+      }
+      if (!graph.directed) {
+        for (const e of graph.nodes[b].edges) {
+          if (e.to === a) e.weight = val;
+        }
+      }
+      if (!updated) {
+        graph.addEdge(a, b, val);
+      }
+      renderer.render(graph, current, start, end);
+    }
+
+    function insertWeight(){
+      const a = Number(ui.routeFrom.value);
+      const b = Number(ui.routeTo.value);
+      let val = prompt('Enter route weight (1-999):', ui.routeWeight.value || '1');
+      if(val===null) return; // cancelled
+      val = Math.max(1, Math.min(999, parseInt(val,10)||1));
+      ui.routeWeight.value = String(val);
+      if(a===b || isNaN(a) || isNaN(b)) return;
+      // Update existing edge weight if present, otherwise add edge
+      let updated=false;
+      for(const e of graph.nodes[a].edges){ if(e.to===b){ e.weight=val; updated=true; break; } }
+      if(!graph.directed){ for(const e of graph.nodes[b].edges){ if(e.to===a){ e.weight=val; } } }
+      if(!updated){ graph.addEdge(a,b,val); }
+      renderer.render(graph, current, start, end);
+    }
+
+    function applyTheme(name){
+      const themes = {
+        neon: {
+          vars: {
+            '--bg1': '#0f1020',
+            '--bg2': '#191b2e',
+            '--grad1': '#6a5acd',
+            '--grad2': '#00d4ff',
+            '--accent': '#ffb84d',
+            '--ok': '#5cff8d',
+            '--warn': '#ff6a88',
+            '--card': '#111325',
+            '--text': '#e6e6f0',
+            '--muted': '#9aa0b4'
+          },
+          canvas: { edge: '#6f74a8', node: '#c7cbff', visited: '#6ad0ff', path: '#ffd166', start: '#5cff8d', end: '#ff6a88' }
+        },
+        sunset: {
+          vars: {
+            '--bg1': '#2b132b',
+            '--bg2': '#4a1f3b',
+            '--grad1': '#ff8a5b',
+            '--grad2': '#ffd166',
+            '--accent': '#ffb347',
+            '--ok': '#a7f3a0',
+            '--warn': '#ff7f9f',
+            '--card': '#3a1b31',
+            '--text': '#fff1e8',
+            '--muted': '#e7bfae'
+          },
+          canvas: { edge: '#d38b72', node: '#ffe0c2', visited: '#ffd166', path: '#fff0a8', start: '#98f5a5', end: '#ff8fab' }
+        },
+        forest: {
+          vars: {
+            '--bg1': '#0f1f17',
+            '--bg2': '#1d3526',
+            '--grad1': '#5abf90',
+            '--grad2': '#b7e576',
+            '--accent': '#f2c14e',
+            '--ok': '#7ee081',
+            '--warn': '#ff8c69',
+            '--card': '#173123',
+            '--text': '#edf7ee',
+            '--muted': '#a9c4aa'
+          },
+          canvas: { edge: '#6f9b76', node: '#d2edc9', visited: '#7dd3a7', path: '#f2c14e', start: '#7ee081', end: '#ff8c69' }
+        },
+        light: {
+          vars: {
+            '--bg1': '#eef4ff',
+            '--bg2': '#dbe7ff',
+            '--grad1': '#2563eb',
+            '--grad2': '#06b6d4',
+            '--accent': '#f59e0b',
+            '--ok': '#22c55e',
+            '--warn': '#ef4444',
+            '--card': '#ffffff',
+            '--text': '#162033',
+            '--muted': '#5f6c85'
+          },
+          canvas: { edge: '#7c8fb5', node: '#6d7fa8', visited: '#38bdf8', path: '#f59e0b', start: '#22c55e', end: '#ef4444' }
+        }
+      };
+
+      const theme = themes[name] || themes.neon;
+      for (const [key, value] of Object.entries(theme.vars)) {
+        document.documentElement.style.setProperty(key, value);
+      }
+      renderer.colors = { ...renderer.colors, ...theme.canvas };
+      renderer.render(graph, current, start, end);
+    }
+
+    // Interactions
+    ui.runOne.addEventListener('click',()=>{ const t=ui.alg.value; run(t); });
+    ui.runAll.addEventListener('click',runAll);
+    ui.reset.addEventListener('click',reset);
+    ui.start.addEventListener('change',()=>{ start=Number(ui.start.value); renderer.render(graph, current, start, end); });
+    ui.end.addEventListener('change',()=>{ end=Number(ui.end.value); renderer.render(graph, current, start, end); });
+    ui.preset.addEventListener('change',applyPreset);
+    ui.directed.addEventListener('change',()=>{ graph.directed = ui.directed.checked; applyPreset(); });
+    ui.showWeights.addEventListener('change',()=>{ graph.showWeights = ui.showWeights.checked; renderer.render(graph, current, start, end); });
+    ui.addCity.addEventListener('click',addCity);
+    ui.addCityN.addEventListener('click',addManyCities);
+    ui.randomizeWeights.addEventListener('click',randomizeWeights);
+    ui.addRoute.addEventListener('click',addRoute);
+    ui.insertWeight.addEventListener('click',insertWeight);
+    ui.setWeight.addEventListener('click',setWeight);
+    ui.theme.addEventListener('change',()=>applyTheme(ui.theme.value));
+
+    // Initial render
+    syncCitySelects();
+    ui.directed.checked = graph.directed;
+    ui.showWeights.checked = graph.showWeights;
+    applyTheme('neon');
+    reset();
+  </script>
+</body>
+</html>

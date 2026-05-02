@@ -1,4 +1,7 @@
 old/
 data/
 rendergraph
+__pycache__/
+*.pyc
+*.gch
 
